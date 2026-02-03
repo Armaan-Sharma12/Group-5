@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row">
+    <div class="col-md-12">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h3>Editing: {{ doc.title }}</h3>
+            <div>
+                <button id="save-btn" class="btn btn-success me-2">Save Document</button>
+                <span id="status" class="badge bg-secondary">Disconnected</span>
+            </div>
+        </div>
+        <div id="editor-container" style="height: 500px; background: white;"></div>
+    </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+<script src="https://cdn.quilljs.com/1.3.6/quill.js"></script>
+<script>
+    var socket = io();
+    var docId = "{{ doc.id }}"; 
+    var quill = new Quill('#editor-container', {
+        theme: 'snow',
+        placeholder: 'Start collaborating...'
+    });
+    quill.root.innerHTML = `{{ doc.content|safe }}`;
+    socket.on('connect', function() {
+        document.getElementById('status').innerText = "Connected";
+        document.getElementById('status').className = "badge bg-success";
+        socket.emit('join', { room: docId });
+    });
+    socket.on('disconnect', function() {
+        document.getElementById('status').innerText = "Disconnected";
+        document.getElementById('status').className = "badge bg-danger";
+    });
+    quill.on('text-change', function(delta, oldDelta, source) {
+        if (source === 'user') {
+            var content = quill.root.innerHTML;
+            socket.emit('text_update', { room: docId, content: content });
+        }
+    });
+    socket.on('text_update', function(data) {
+        var range = quill.getSelection();
+        quill.root.innerHTML = data.content; 
+        if (range) {
+            quill.setSelection(range.index, range.length);
+        }
+    });
+    var saveBtn = document.getElementById('save-btn');
+    saveBtn.addEventListener('click', function() {
+        var content = quill.root.innerHTML;
+        saveBtn.innerText = "Saving...";
+        saveBtn.disabled = true;
+        socket.emit('save_doc', { room: docId, content: content });
+        setTimeout(function() {
+            saveBtn.innerText = "Saved!";
+            saveBtn.className = "btn btn-outline-success me-2"; 
+            saveBtn.disabled = false;
+            setTimeout(function() {
+                saveBtn.innerText = "Save Document";
+                saveBtn.className = "btn btn-success me-2";
+            }, 2000);
+        }, 500);
+    });
+</script>
+{% endblock %}
